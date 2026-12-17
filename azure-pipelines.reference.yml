@@ -1,0 +1,96 @@
+# Course: Implement AI DevOps and CI/CD Pipelines
+# Lab: Rebuild the CI Workflow in GitHub Actions with a CodeQL Scan
+# File: azure-pipelines.reference.yml (reference only - not run in this lab)
+# The Azure DevOps CI pipeline for the same service. Compare it with
+# .github/workflows/ci.yml in Activity 1.
+
+# === Triggers ===
+trigger:
+  branches:
+    include:
+      - main                                     # every push to main starts a run
+  paths:
+    exclude:
+      - 'docs/**'                                # documentation-only changes don't run CI
+      - '*.md'
+
+pool:
+  vmImage: 'ubuntu-latest'                       # Microsoft-hosted Ubuntu agent
+
+variables:
+  imageRepository: 'route-optimizer-api'         # repository name inside ACR
+  containerRegistry: 'acr-service-connection'    # service connection; no passwords in YAML
+  acrLoginServer: '__ACR_LOGIN_SERVER__'          # registry login server
+  dockerfilePath: 'Dockerfile'
+  buildContext: '.'                              # folder the Dockerfile copies from
+  pythonVersion: '3.11'
+
+stages:
+  # === Stage 1: Validate and test ===
+  - stage: ValidateAndTest
+    displayName: 'Validate and test'
+    jobs:
+      - job: LintAndTest
+        displayName: 'Lint and unit test'
+        steps:
+          - task: UsePythonVersion@0
+            displayName: 'Use Python $(pythonVersion)'
+            inputs:
+              versionSpec: '$(pythonVersion)'
+
+          - script: |
+              python -m pip install --upgrade pip
+              pip install -r requirements.txt
+              pip install flake8 pytest
+            displayName: 'Install dependencies'
+
+          - script: flake8 .
+            displayName: 'Lint with flake8'      # any violation exits nonzero and fails the job
+
+          - script: pytest --junitxml=$(System.DefaultWorkingDirectory)/test-results/junit.xml
+            displayName: 'Run unit tests'
+
+          - task: PublishTestResults@2
+            displayName: 'Publish test results'
+            condition: succeededOrFailed()       # runs after a failed test step too
+            inputs:
+              testResultsFormat: 'JUnit'
+              testResultsFiles: '$(System.DefaultWorkingDirectory)/test-results/junit.xml'
+              testRunTitle: 'Route optimizer unit tests'
+
+  # === Stage 2: Build and package ===
+  - stage: BuildAndPackage
+    displayName: 'Build and package'
+    dependsOn: ValidateAndTest                   # wait for the quality gate
+    condition: succeeded()                       # run only if every check passed
+    jobs:
+      - job: BuildAndPush
+        displayName: 'Build, scan, and push image'
+        steps:
+          - task: Docker@2
+            displayName: 'Build image'
+            inputs:
+              command: build
+              containerRegistry: '$(containerRegistry)'   # signs in through the service connection
+              repository: '$(imageRepository)'
+              Dockerfile: '$(dockerfilePath)'
+              buildContext: '$(buildContext)'
+              tags: |
+                $(Build.BuildId)
+
+          - task: MicrosoftDefenderCLI@2
+            displayName: 'Scan image with Defender for Cloud'
+            inputs:
+              command: 'run'
+              scanType: 'image'
+              imageName: '$(acrLoginServer)/$(imageRepository):$(Build.BuildId)'
+              break: true                                 # critical findings fail the step and skip the push
+
+          - task: Docker@2
+            displayName: 'Push image to ACR'
+            inputs:
+              command: push
+              containerRegistry: '$(containerRegistry)'
+              repository: '$(imageRepository)'
+              tags: |
+                $(Build.BuildId)

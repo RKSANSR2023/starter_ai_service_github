@@ -1,0 +1,48 @@
+# Course: Implement AI DevOps and CI/CD Pipelines
+# Lab: Rebuild the CI Workflow in GitHub Actions with a CodeQL Scan - STARTER
+# File: .github/workflows/ci.yml
+
+name: CI
+
+# === Activity 2: Triggers ===
+### PRACTICE CHALLENGE 1 ###
+# TASK: Run on pushes and pull requests to main; ignore docs/** and **/*.md
+# < YOUR CODE HERE >
+
+# PROVIDED CODE - DO NOT MODIFY
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: '3.11'
+  IMAGE_NAME: route-optimizer-api
+# END PROVIDED CODE
+
+jobs:
+  # === Activity 2: Validate Job (maps to the ValidateAndTest stage) ===
+  # PROVIDED CODE - DO NOT MODIFY
+  validate-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+  # END PROVIDED CODE
+
+      ### PRACTICE CHALLENGE 2 ###
+      # TASK: Install dependencies, run flake8, run pytest with a JUnit report,
+      # and upload the report even when a test fails
+      # < YOUR CODE HERE >
+
+  # === Activity 3: Build Job (maps to the BuildAndPackage stage) ===
+  ### PRACTICE CHALLENGE 3 ###
+  # TASK: Add a build-and-package job that runs only after validate-and-test
+  # succeeds and builds (doesn't push) the image tagged with the run ID
+  # < YOUR CODE HERE >
+
+  # === Activity 4: Code Scanning ===
+  ### PRACTICE CHALLENGE 4 ###
+  # TASK: Add a codeql job with security-events: write that initializes and
+  # runs CodeQL analysis for Python
+  # < YOUR CODE HERE >
